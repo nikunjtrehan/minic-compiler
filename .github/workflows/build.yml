@@ -11,10 +11,16 @@ jobs:
         config: [Debug, Release]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Confirm the compiler also builds without the test targets
+        if: matrix.os == 'ubuntu-latest' && matrix.config == 'Release'
+        run: |
+          cmake -S . -B build-compiler-only -DBUILD_TESTING=OFF
+          cmake --build build-compiler-only --target minic --parallel 2
+          build-compiler-only/minic --check examples/control.mc
       - name: Check that a test build requires Python
         if: matrix.os == 'ubuntu-latest' && matrix.config == 'Release'
         run: |
@@ -31,7 +37,7 @@ jobs:
   linux-checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Clean warning build and integration tests
         run: make -j2 integration CXXFLAGS="-std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror"
       - name: Probe stack limits with GCC

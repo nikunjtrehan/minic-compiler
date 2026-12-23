@@ -31,4 +31,4 @@ if(BUILD_TESTING)
   add_executable(lexer_tests tests/lexer_tests.cpp)
   target_link_libraries(lexer_tests PRIVATE frontend)
   add_test(NAME lexer COMMAND lexer_tests)
-endif
+endif()
