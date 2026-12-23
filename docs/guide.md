@@ -109,7 +109,7 @@ bytecode address. The encoder records the current instruction count at
 each label and patches jumps after all targets are known.
 
 Run --bytecode on examples/sum.mc. Instructions 0 through 3 initialize
-slots 0 and 1. Instructions 4 and 5 push 10 then 20. ADD pops the right
+slots 0 and 1. Instructions 4 and 5 load slots 0 and 1, pushing 10 and 20. ADD pops the right
 operand first and pushes 30. STORE 2 saves this value. LOAD 2 and PRINT_INT
 print it. PUSH 0 and RETURN make zero the function result. Reversing the
 pop order would pass this example but fail subtraction and division.
@@ -129,7 +129,7 @@ after CALL. Without separate bases the innermost call would overwrite n
 for its callers. The native C++ function execute never calls itself.
 
 The VM defaults to 4,096 active frames, ten million executed instructions
-and a frame allocation budget of four million 32-bit words (16 MiB).
+and a frame allocation budget of 4,194,304 32-bit words (16 MiB).
 These are explicit teaching-program resource policies, separate from
 native stack limits. Operand pushes and metadata also use memory. A tight
 loop reaches the instruction budget even with a single frame. An endless

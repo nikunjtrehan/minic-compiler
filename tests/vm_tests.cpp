@@ -81,6 +81,16 @@ int main() {
         run("int main(){return " + expr + ";}", "",0,"integer overflow");
     run("int main(){while(true);return 0;}", "",0,"instruction limit exceeded",0,0,100);
     run("int main(){return main();}", "",0,"call depth limit exceeded",0,0,100,4);
+    // The last allowed instruction may finish the program.
+    run("int main(){return 5;}", "",5,"",0,0,2);
+    run("int main(){return 5;}", "",0,"instruction limit exceeded",1,12,1);
+    // A short-circuit result has two possible definitions at the join.
+    run("bool mark(int n){print(n);return n>0;}"
+        "bool test(bool b){return (b&&mark(1))||mark(2);}"
+        "int main(){print(test(true));print(test(false));return 0;}",
+        "1\ntrue\n2\ntrue\n",0);
+    run("int f(int x){print(x);return x;}"
+        "int main(){return f(1)/(f(2)-2)+f(3);}", "1\n2\n",0,"division by zero",1,55);
     string countdown = "int f(int n){if(n==0)return 7;return f(n-1);}int main(){return f(2000);}";
     run(countdown,"",7,"",0,0,100000,2002);
     run(countdown,"",0,"call depth limit exceeded",0,0,100000,2001);

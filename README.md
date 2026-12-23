@@ -6,7 +6,7 @@ each translation step. The compiler and VM use the standard library.
 
 Start with [the guided walkthrough](docs/guide.md), then see the
 [language rules](docs/grammar.md), [test evidence](docs/correctness.md),
-[benchmarks](docs/benchmarks.md) and [interview practice](docs/interview.md).
+[source review](docs/review.md), [benchmarks](docs/benchmarks.md) and [interview practice](docs/interview.md).
 
 ## Linux
 
@@ -26,7 +26,9 @@ The loop prints 5550. Its statistics go to standard error.
 
 Install Visual Studio 2022 Build Tools with Desktop development with C++,
 the Windows SDK and CMake. Use Developer PowerShell in this directory.
-Install Python 3.8+ before configuration to include the Python integration tests.
+CMake test builds require Python 3.8+ so integration tests cannot disappear
+silently. For a compiler-only build, add -DBUILD_TESTING=OFF when configuring
+and omit the CTest command. Use CMake 3.21 or newer for the commands below.
 
     cmake -S . -B build-win -G "Visual Studio 17 2022" -A x64
     cmake --build build-win --config Release
@@ -61,7 +63,7 @@ Only modes from --tac onward use the optimization setting.
 | --run | Program output | examples/loop.mc |
 | --stats | Output plus generated size, steps, peak frames and result | examples/loop.mc |
 
-Exit status 0 means success, 1 a compiler diagnostic, 2 a CLI or input error
+Exit status 0 means success, 1 a compiler diagnostic, 2 a CLI or file I/O error
 and 3 a VM trap. Use --stats to see the signed result returned by main.
 The effects example deliberately prints 3, 4, 0 and 2 before a runtime
 error. This tests that optimization keeps an unused division that can trap.

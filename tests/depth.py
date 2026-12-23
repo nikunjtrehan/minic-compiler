@@ -30,6 +30,17 @@ def cases():
         source = identity + "int main(){" + "for(;;)" * n + "return " + expr + ";return 0;}"
         yield f"loop-call-{n}", source, "syntax tree nesting limit" if n == 125 else ""
 
+    # Each braced body keeps both statement() and block() active.
+    for n in (124, 125):
+        expr = "id(" * 128 + "1" + ")" * 128
+        src = identity + "int main(){" + "{" * n + "return " + expr + ";" + "}" * (n + 1)
+        yield f"block-call-{n}", src, "syntax tree nesting limit" if n == 125 else ""
+
+    # Fail inside the deepest argument while a tall left subtree is still live.
+    left = "1" + "+1" * 250
+    src = identity + "int main(){" + "{" * 127 + "return " + "id(" * 127 + left + "+;"
+    yield "mixed-error-cleanup", src, "expected expression"
+
     for n in (251, 252, 253):
         expected = "syntax tree nesting limit" if n > 252 else ""
         yield f"tree-{n+4}", program("1" + "+1" * n), expected

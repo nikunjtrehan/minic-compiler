@@ -23,6 +23,29 @@ def verify(run, expected):
     if actual != expected:
         raise SystemExit(f"{run.args}: expected {expected!r}, got {actual!r}")
 
+# Require both success and the expected text for every inspection mode.
+for mode, name, fragment in [
+    ("--tokens", "sum", "integer 20"),
+    ("--ast", "control", "Call factorial"),
+    ("--symbols", "scopes", "local bool x"),
+    ("--check", "control", "OK"),
+    ("--tac", "short_circuit", "call noisy"),
+    ("--quads", "control", "goto\t\t\tL"),
+]:
+    run = invoke(mode, root / "examples" / (name + ".mc"))
+    if run.returncode or run.stderr or fragment not in run.stdout:
+        raise SystemExit(f"bad inspection result: {run}")
+
+if sys.platform.startswith("linux") and Path("/dev/full").exists():
+    with open("/dev/full", "wb") as full:
+        for level in ("-O0", "-O1"):
+            run = subprocess.run([str(exe), level, "--run", str(root / "examples/sum.mc")],
+                                 stdout=full, stderr=subprocess.PIPE, text=True, timeout=10)
+            if run.returncode != 2 or run.stderr != "cannot write standard output\n":
+                raise SystemExit(f"missed output error: {run}")
+else:
+    print("Skipped Linux /dev/full output failure check")
+
 print("| Program | Generated O0 | Generated O1 | Executed O0 | Executed O1 |")
 print("|---|---:|---:|---:|---:|")
 for name, output, result, frames in cases:

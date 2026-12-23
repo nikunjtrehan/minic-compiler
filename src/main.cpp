@@ -61,6 +61,11 @@ int main(int argc, char** argv) {
         }
         std::string source{std::istreambuf_iterator<char>(file), {}};
         inspect(source, mode, level == "-O1");
+        // A redirected stream may report a write failure only when flushed.
+        if (!std::cout.flush()) {
+            std::cerr << "cannot write standard output\n";
+            return 2;
+        }
     } catch (const std::ios_base::failure&) {
         std::cerr << "cannot read " << path << '\n';
         return 2;
