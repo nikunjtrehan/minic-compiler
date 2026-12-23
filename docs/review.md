@@ -2,8 +2,8 @@
 
 This is a static reading of the release snapshot at 0903511. The
 ranges cover whole files, including comments and blank lines, before
-the proposed changes. New checks below need execution. Historical test
-results in correctness.md apply to earlier builds.
+the follow-up changes. See [the CI results](https://github.com/nikunjtrehan/minic-compiler/actions/runs/51282752911)
+and [correctness.md](correctness.md) for the subsequent build and regression checks.
 
 ## What must remain true
 
@@ -19,11 +19,11 @@ results in correctness.md apply to earlier builds.
 | vm.cpp, execute and calculate | Index frames by base, pop right before left and check widened results. Never use a frame reference after growing the call vector. | Recursion could corrupt the caller, reverse division or use a dangling reference. |
 | main.cpp, main and inspect | Validate arguments before indexing, select one mode, distinguish compile, runtime and I/O errors. | A valid program could report success despite losing its redirected output. |
 
-## Findings and proposed checks
+## Findings and regression checks
 
 1. On a normal return the old driver never checked the final stdout flush.
    A buffered print can appear successful until the buffer drains. The
-   proposed driver checks at the boundary rather than flushing every line.
+   updated driver checks at the boundary rather than flushing every line.
    On Linux, tests/examples.py sends a short successful run to /dev/full
    and expects status 2 with a write diagnostic in each mode. This check
    concerns normal completion. A program that traps keeps its trap status.
@@ -40,9 +40,10 @@ results in correctness.md apply to earlier builds.
    Another test calls f(1), then f(2), then divides by zero at column 55.
    A subsequent f(3) must never print. A third case takes both paths of
    a short-circuit expression and checks each printed side effect.
-5. The original workflow exercised only Ubuntu. The proposed matrix runs
-   Debug and Release on Windows and Linux. A workflow file alone supplies
-   no execution evidence. Record the commit and run results separately.
+5. The original workflow exercised only Ubuntu. The new matrix runs
+   Debug and Release on Windows and Linux. All four configurations passed
+   at 64fb504 after correcting the closing endif() in CMakeLists.txt.
+   The compiler-only configuration also built and checked control.mc.
 
 The VM expects bytecode generated from an analyzed tree. It does not
 validate arbitrary bytecode. Native parsing, semantic walks, lowering and

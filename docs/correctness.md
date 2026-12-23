@@ -65,7 +65,7 @@ Run from the repository root with Python 3.8 or newer.
 On Windows pass the compiled minic.exe path to depth.py. CTest runs it
 when Python is present. The second script requires Linux and GCC.
 
-The 19 cases exercise parentheses, unary chains, nested calls, statements
+The original 19 cases exercise parentheses, unary chains, nested calls, statements
 with nested expressions, tall trees, wide blocks and cleanup on errors.
 Each runs in its own process for --ast, --check and --tac. A crash,
 unexpected exit, missing output or timeout fails the check.
@@ -148,3 +148,41 @@ at five budgets with both GCC builds and passed all 570. These front-end
 tests use the default MiniC mode. See benchmarks.md for the separate
 MiniC optimization measurements. No Windows, CMake, remote CI or leak
 check result is claimed.
+
+## Public build verification on 23 December 2026
+
+[Run 1](https://github.com/nikunjtrehan/minic-compiler/actions/runs/51282506964)
+exposed a CMake parse error. The closing command in CMakeLists.txt lacked
+parentheses. Make did not read that file and passed independently. Restoring
+`endif()` let CMake configure both branches of BUILD_TESTING. The workflow
+now also builds the compiler alone and checks control.mc. A separate
+negative check disables Python discovery and requires test configuration
+to fail for that reason, so missing integration suites cannot go unnoticed.
+
+[Run 2](https://github.com/nikunjtrehan/minic-compiler/actions/runs/51282752911) tested
+[64fb504](https://github.com/nikunjtrehan/minic-compiler/commit/64fb5040b85f21bef8ee6ce097fb13f3799dd5b6).
+All five jobs passed.
+
+| Environment | Checks | Result |
+|---|---|---|
+| Windows, MSVC 19.52, Visual Studio 2026 | CTest Debug and Release | 9 of 9 in each build |
+| Linux, GCC 15.2 | CTest Debug and Release | 9 of 9 in each build |
+| Linux, GCC 15.2 | Make integration with -O2 and warnings as errors | Passed |
+| Linux, GCC 15.2 | 66 depth probes at five stack budgets, two host optimization levels | 660 passed, no budgets skipped |
+| Linux, Clang 21.1.8 | Debug CTest with ASan, leak detection and UBSan | 9 of 9 passed |
+
+Each regular CTest configuration ran 86 VM checks, 810 arithmetic oracle
+cases, 43 semantic checks and 66 depth probes, alongside the lexer, parser,
+TAC, optimizer and CLI tests. These counts overlap with the Make run.
+The Windows jobs skipped the Linux-only /dev/full test. On Linux, redirecting
+a short print to /dev/full produced the expected I/O diagnostic and status
+2 in both MiniC modes. A stream can buffer its last write, so the driver
+flushes stdout before reporting normal completion.
+
+The expanded depth suite adds 124 and 125 nested braced blocks combined
+with 128 calls. A third case leaves a long addition chain live at a syntax
+error inside a deeply nested call, exercising cleanup. The GCC sweep used
+512, 1024, 2048, 4096 and 8192 KiB at -O0 and -O2 on x86-64 Linux.
+Windows ran the ordinary depth suite with its default process stack.
+The measurements apply to these programs and toolchains. MinGW and other
+stack budgets remain unverified.
