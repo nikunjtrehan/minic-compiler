@@ -1,0 +1,46 @@
+name: MiniC
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        config: [Debug, Release]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check that a test build requires Python
+        if: matrix.os == 'ubuntu-latest' && matrix.config == 'Release'
+        run: |
+          if cmake -S . -B build-no-python -DBUILD_TESTING=ON -DCMAKE_DISABLE_FIND_PACKAGE_Python3=TRUE > build-no-python.log 2>&1; then
+            echo "Test configuration silently skipped Python"
+            exit 1
+          fi
+          cat build-no-python.log
+          grep -q CMAKE_DISABLE_FIND_PACKAGE_Python3 build-no-python.log
+      - run: cmake -S . -B build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=${{ matrix.config }}
+      - run: cmake --build build --config ${{ matrix.config }} --parallel 2
+      - run: ctest --verbose --test-dir build -C ${{ matrix.config }} --output-on-failure --no-tests=error
+
+  linux-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clean warning build and integration tests
+        run: make -j2 integration CXXFLAGS="-std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror"
+      - name: Probe stack limits with GCC
+        run: python3 tests/stack_profile.py
+      - name: Run CTest with address and undefined behavior sanitizers
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: halt_on_error=1
+        run: |
+          cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          cmake --build build-sanitize --parallel 2
+          ctest --test-dir build-sanitize --output-on-failure --no-tests=error
