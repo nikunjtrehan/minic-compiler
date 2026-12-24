@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-24.04, windows-latest]
         config: [Debug, Release]
     runs-on: ${{ matrix.os }}
     steps:
@@ -16,13 +16,13 @@ jobs:
         with:
           python-version: '3.12'
       - name: Confirm the compiler also builds without the test targets
-        if: matrix.os == 'ubuntu-latest' && matrix.config == 'Release'
+        if: matrix.os == 'ubuntu-24.04' && matrix.config == 'Release'
         run: |
           cmake -S . -B build-compiler-only -DBUILD_TESTING=OFF
           cmake --build build-compiler-only --target minic --parallel 2
           build-compiler-only/minic --check examples/control.mc
       - name: Check that a test build requires Python
-        if: matrix.os == 'ubuntu-latest' && matrix.config == 'Release'
+        if: matrix.os == 'ubuntu-24.04' && matrix.config == 'Release'
         run: |
           if cmake -S . -B build-no-python -DBUILD_TESTING=ON -DCMAKE_DISABLE_FIND_PACKAGE_Python3=TRUE > build-no-python.log 2>&1; then
             echo "Test configuration silently skipped Python"
@@ -30,12 +30,31 @@ jobs:
           fi
           cat build-no-python.log
           grep -q CMAKE_DISABLE_FIND_PACKAGE_Python3 build-no-python.log
-      - run: cmake -S . -B build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=${{ matrix.config }}
+      - name: Configure with a self-contained MSVC runtime for Windows Release
+        shell: bash
+        run: |
+          extra=()
+          if [[ "$RUNNER_OS" == Windows && "${{ matrix.config }}" == Release ]]; then
+            extra+=(-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded)
+          fi
+          cmake -S . -B build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=${{ matrix.config }} "${extra[@]}"
       - run: cmake --build build --config ${{ matrix.config }} --parallel 2
       - run: ctest --verbose --test-dir build -C ${{ matrix.config }} --output-on-failure --no-tests=error
+      - name: Test the extracted Linux archive
+        if: runner.os == 'Linux' && matrix.config == 'Release'
+        run: python tools/package.py build/minic
+      - name: Test the extracted Windows archive
+        if: runner.os == 'Windows' && matrix.config == 'Release'
+        run: python tools/package.py build/Release/minic.exe
+      - uses: actions/upload-artifact@v4
+        if: matrix.config == 'Release'
+        with:
+          name: minic-${{ runner.os }}
+          path: build/dist/*
+          if-no-files-found: error
 
   linux-checks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - name: Clean warning build and integration tests
@@ -50,3 +69,58 @@ jobs:
           cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
           cmake --build build-sanitize --parallel 2
           ctest --test-dir build-sanitize --output-on-failure --no-tests=error
+
+  coverage:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install gcovr==8.3
+      - name: Measure the compiler and VM
+        run: |
+          make -j2 integration CXXFLAGS="-std=c++17 -g -O0 --coverage -fprofile-abs-path -Wall -Wextra -Wpedantic -Werror"
+          mkdir build/report
+          gcovr --filter src/ --filter include/ --txt build/report/coverage.txt --html-details build/report/index.html --print-summary
+          sed 's/^/    /' build/report/coverage.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: build/report/
+          if-no-files-found: error
+
+  publish:
+    needs: [test, linux-checks, coverage]
+    if: >-
+      github.repository_id == '1508318141' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: minic-*
+          merge-multiple: true
+          path: dist
+      - name: Tag the tested commit and publish the two native builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          [[ "$MESSAGE" =~ ^Release\ (v[0-9]+\.[0-9]+\.[0-9]+)$ ]] || exit 1
+          tag="${BASH_REMATCH[1]}"
+          grep -Fq "## $tag · " CHANGELOG.md
+          awk -v tag="$tag" '/^## / {show = ($2 == tag); next} show' CHANGELOG.md > notes.md
+          test -s notes.md
+          cd dist
+          linux=minic-linux-x86_64.tar.gz
+          windows=minic-windows-x86_64.zip
+          sha256sum "$linux" "$windows" > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$tag" --target "$GITHUB_SHA" --title "MiniC $tag" \
+            --notes-file ../notes.md "$linux" "$windows" SHA256SUMS
